@@ -1,11 +1,34 @@
-# GSN Eve/Jev preparation bridge
+# GSN Bridge Retirement
 
-This dev-only service prepares explicitly supplied fictional Navoria section answers. It runs a separate Eve agent with the existing Vertex model identity and TypeSafe/Jev integration. The ordinary Riverside agent, browser tools and UI routes remain separate.
+The experimental `/api/gsn/prepare` endpoint and isolated `gsn-runtime` are removed
+by this change. They added a separate Eve/Jev section-review hop for a consumer
+Muse demo. Navoria already supports application updates through its native MCP
+server, so this hop is unnecessary for that journey.
 
-POST /api/gsn/prepare accepts only Ed25519 signed requests from GSN. The signature binds method, fixed path, timestamp, nonce and exact body. The public key is a deployment variable; no GSN resident token is accepted or forwarded. A shared-database primary key claims each request ID once across instances, preventing replay from starting another model run. Preparation is not an application mutation; a failed or uncertain service request must not be blindly replayed.
+The GSN browser path uses the existing `AgentPortalAdapter` in
+[the GSN SDK](https://github.com/navapbc/labs-gsn-benefits-gateway-sdk), wired in
+[labs-gsn](https://github.com/navapbc/labs-gsn). The consumer Muse path calls
+Navoria's existing `/mcp` tools directly. Neither path needs this Riverside bridge.
+The ordinary Riverside Eve runtime, Jev integrations and browser tools remain.
 
-The isolated agent on loopback port 4275 requires an internal process secret. Its source is gsn-runtime/agent. Shell, file, web and delegation tools are disabled. Its single authored review_section tool returns only the supplied answers plus a fixed-question, annotate-only Jev response and usage. It has no application API, credentials tool, browser, signature, submission, or eligibility-decision capability. The route returns the actual Eve session ID and tool result; GSN verifies exact answer equality before applying its own authorization, schema and version checks. Failed Jev calls fail this optional combined path rather than claiming it was live.
+## Retirement Order
 
-The runtime inherits the existing provider configuration without copying provider credentials. Its PostgreSQL queue namespace and job prefix are isolated from the Riverside agent. The supervisor treats loss of any enabled runtime as a failed container. The image builds both Eve bundles; source-host build artifacts and workflow state are excluded. Only dev enables GSN_BRIDGE_PUBLIC_KEY; previews and prod remain disabled. Clearing the variable disables the bridge. Migration 0012 is additive and stores only consumed request IDs and timestamps. A shared database lock caps preparation at 100 requests per UTC day and four active runs, with four-minute crash leases; each Eve session also has input/output token limits.
+1. Update the consumer Muse client to native Navoria `update_application`,
+   `get_application_status` and other existing MCP tools. Verify preparation and
+   read-back, then explicit fictional submission separately.
+2. Review and deploy the Navoria correction that removes `gsn_prepare_section` and
+   the bridge signing-key injection. Existing applications and OAuth grants stay.
+3. Review and merge this cleanup to `develop`. Normal deployment removes the
+   extra loopback runtime, route and public-key configuration.
+4. Remove the unused `GSN_BRIDGE_PRIVATE_KEY` GitHub development secret from the
+   Navoria repo and `GSN_BRIDGE_PUBLIC_KEY` variable from this repo after both
+   deployments are verified. Do not read or copy the private key during cleanup.
 
-Checks: bridge signature tests, restricted Eve bundle build, repository checks and a real model/TypeSafe preparation through the public GSN MCP are required. A mocked service response only tests the adapter contract and is not evidence of a live backend.
+Keep `lib/db/migrations/0012_gsn_bridge_requests.sql` and its journal entry:
+that additive migration has already shipped. Removing a historical migration or
+dropping its table would make existing and new databases diverge. No table drop,
+application reset or data rollback is required. The retired request-ID rows hold
+no applicant answers. Historical experiment commits remain available in PR 366.
+
+This PR retires an unused integration; it does not replace the Riverside agent,
+publish a GSN SDK release, or deploy changes to Riverside production.
